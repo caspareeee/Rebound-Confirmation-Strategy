@@ -1,0 +1,183 @@
+% Compile with XeLaTeX or Tectonic. UTF-8 source.
+\documentclass[11pt,letterpaper]{article}
+\usepackage[hmargin=0.85in,vmargin=0.75in]{geometry}
+\usepackage{booktabs,tabularx,array}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{microtype}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{1em}
+\renewcommand{\arraystretch}{1.12}
+\captionsetup{font=small,labelfont=bf}
+\AtBeginDocument{%
+  \setlength{\parskip}{\baselineskip}
+  \titlespacing*{\section}{0pt}{17pt plus 3pt minus 2pt}{-9.6pt}
+  \titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 1pt}{-10.6pt}
+  \setlength{\abovedisplayskip}{6pt}
+  \setlength{\belowdisplayskip}{6pt}
+  \setlength{\abovedisplayshortskip}{4pt}
+  \setlength{\belowdisplayshortskip}{5pt}
+  \setlength{\intextsep}{10pt}
+  \setlength{\textfloatsep}{12pt}
+  \setlength{\floatsep}{10pt}
+}
+\setlist{nosep,leftmargin=2em}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\title{\textbf{After Stock and ETF Selloffs}\\[0.4em]
+\large Buy at Slowdown or Wait for Rebound Confirmation?}
+\author{}
+\date{}
+
+\begin{document}
+\pagestyle{plain}
+\maketitle
+\vspace{-3em}
+
+\section{Research Objective and Strategy Idea}
+
+After a sharp decline, stocks and ETFs sometimes rebound quickly, but they can also keep falling. A smaller daily loss does not necessarily mean that the price has reached a bottom. I wanted to test whether waiting for a clearer recovery signal after a slowdown could reduce the risk of further losses after buying.
+
+This project therefore compares two entry rules. The control strategy buys after the decline slows, while the main strategy waits until the price recovers above its 30-day moving average. Both use the same selloff events, position size, and exit rules, so the comparison focuses on entry timing. SPY buy and hold provides a separate benchmark for whole-account performance.
+
+Waiting also has a cost: the entry price may be higher, and some rebounds may be missed entirely. For this reason, the analysis considers transaction costs and skipped opportunities as well as risk after entry.
+
+\section{Data Sources and Preparation}
+
+The main test uses daily historical data for SPY, which tracks the S\&P 500 Index and represents the US large-cap equity market. Yahoo Finance supplies open, high, low, close, adjusted close, volume, and dividend and stock-split records.
+
+The data cover 2008--2025. Observations from 2008--2009 provide indicator warm-up history, 2010--2018 is used for development and code checks, and 2019--2025 provides the main reported backtest. I also apply the same rules to IWM, which tracks US small-cap stocks, to check whether another asset produces similar findings.
+
+Data preparation follows these steps:
+\begin{enumerate}
+  \item Convert raw timestamps to local New York trading dates and sort chronologically.
+  \item Check duplicate dates, missing values, nonpositive prices, invalid volume, and whether daily highs and lows are consistent with opening and closing prices.
+  \item Compare dates with the NYSE trading calendar to identify missing or extra sessions.
+  \item Calculate an adjustment factor as adjusted close divided by quoted close, then apply it to open, high, and low.
+  \item Calculate daily returns, the rolling 20-day highest close, and the 30-day moving average.
+\end{enumerate}
+
+Signals, simulated executions, and holding-period risk measures use a consistent adjusted-price basis. Dividends are not added separately because they are already reflected in the adjustment. Raw snapshots and the trading calendar are included with the project for reproducibility.
+
+\section{Trading Rules and Backtest Design}
+
+Both strategies begin with the same selloff definition. An event occurs when adjusted close first crosses from less than 5\% below its rolling 20-trading-day highest close to at least 5\% below that high. The rolling window includes the current day.
+
+From the trigger day through the following 10 trading days, the strategy looks for the first slowdown. A slowdown means two consecutive negative daily returns with a smaller loss on the second day. For example, a 3\% decline followed by a 1\% decline qualifies. The slowdown-day close must also be below the 30-day simple moving average (SMA); otherwise, the event is excluded from the entry comparison.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Entry rules for the two strategies}
+\begin{tabularx}{\textwidth}{@{}p{2.5cm}YY@{}}
+\toprule
+Item & Control strategy & Main strategy \\
+\midrule
+Entry signal & First qualifying slowdown & SMA recovery after slowdown \\
+Confirmation & No additional condition & Prior close at or below its prior SMA; current close rises and exceeds its current 30-day SMA \\
+Waiting period & Schedule entry after slowdown & Seek confirmation within the next 10 trading days \\
+Execution & Next trading-day open after the signal & Next trading-day open after the signal \\
+No confirmation & Not applicable & Stay in cash and skip the event \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Each strategy starts with USD 100,000. Every trade uses 25\% of current account equity, including the entry fee. Fractional shares are allowed. The strategies are long only, use no leverage, and do not add to positions. Entry and exit each cost 0.05\% of traded value, while uninvested cash earns zero.
+
+Both strategies use the same exit rules:
+\begin{itemize}
+  \item If close is at least 3\% below entry price, trigger a stop loss and sell the entire position at the next open.
+  \item Activate a trailing stop once close reaches at least 3\% above entry price. Thereafter, sell at the next open if close falls at least 2\% from the highest closing price while held.
+  \item If neither rule causes an earlier exit, hold for five complete trading sessions and sell at the following open. Entry day counts as the first session.
+\end{itemize}
+
+Signals are checked after each daily close and executed at the next open. When multiple exit conditions coincide, the log records stop loss first, then trailing stop, then the holding limit.
+
+To prevent overlapping events and positions, each trigger reserves a fixed window of 26 trading days. New threshold crossings within that window are not treated as independent comparison events. Events too close to the end of the test period for complete observation are recorded separately. Both strategies therefore use the same event-selection procedure.
+
+The implementation is checked with constructed prices covering entries, overnight stop-loss gaps, trailing stops, time exits, and confirmation timeouts. Development-period trades are then checked individually for execution dates, position size, fees, and cash balances.
+
+\section{Main Backtest Results}
+
+I separate event-level results from account-level results because they answer different questions. Event comparisons examine entry outcomes within a selloff. Account comparisons also reflect position sizing, time in cash, and compounding.
+
+SPY has 14 eligible common events during 2019--2025. The control strategy trades all 14, while the main strategy trades 8 and skips the remaining 6.
+
+\begin{table}[htbp]
+\centering
+\caption{SPY results for the formal test period}
+\begin{tabularx}{\textwidth}{@{}Yrr@{}}
+\toprule
+Metric & Control & Main \\
+\midrule
+Cumulative account net return & $-0.65\%$ & $+1.49\%$ \\
+Account maximum drawdown & 2.50\% & 1.14\% \\
+Number of trades & 14 & 8 \\
+Fraction of trading days invested & 3.64\% & 2.27\% \\
+Mean net trade return, paired events & 2.11\% & 0.74\% \\
+Mean maximum adverse excursion, paired events & 1.33\% & 1.29\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Of the 6 opportunities skipped by the main strategy, 5 lose money under the control strategy and 1 makes money. Counting skipped events at the 0\% cash return, mean net return across all events is approximately $-0.17\%$ for control and $+0.42\%$ for main.
+
+However, among the 8 events in which both strategies buy, the main strategy reduces mean maximum adverse excursion (MAE) by only about 0.04 percentage points and earns a lower mean net trade return. MAE measures the largest price decline below entry during the actual holding period. These results suggest that the main strategy's account advantage comes mainly from avoiding some losing trades. Evidence that waiting substantially improves the entry itself is limited.
+
+Over the same period, SPY buy and hold earns approximately 207.95\%, with a maximum drawdown of about 33.72\%. Its return is much higher than either timing strategy's, but it also carries market exposure for much longer. Each timing trade invests only 25\% of equity, and both strategies spend most of the period in cash. Lower account drawdown alone therefore does not establish better timing ability.
+
+Neither strategy exits through the trailing stop in the formal test. Although this rule passes the constructed-data checks, the actual test provides too few examples to assess its practical contribution.
+
+\section{Robustness and Additional Validation}
+
+When fees are set to 0\%, 0.05\%, and 0.10\% per side, the main strategy's SPY account return remains above control by approximately 1.99--2.28 percentage points. The return ranking therefore survives these cost assumptions.
+
+There are only 4 eligible events in 2019--2021, with a main-minus-control mean net trade return gap of about 1.72 percentage points. The 10 events in 2022--2025 show a gap of about 0.15 percentage points. The advantage appears in both subperiods, but its size differs considerably, and the earlier sample is especially small.
+
+Events are also grouped by whether trigger-day close is at or above the 200-day SMA. The main strategy has higher mean net returns across all events in both groups. Still, the small group sizes do not establish that it reliably works in a particular market environment.
+
+The influential-event check is more concerning. After removing the event most favorable to the main strategy, its account advantage falls to about 0.06 percentage points. Removing the two most favorable events leaves it behind control by about 1.20 percentage points. The original advantage is therefore sensitive to a few events.
+
+The IWM validation gives the following results.
+
+\begin{table}[htbp]
+\centering
+\caption{IWM validation results}
+\begin{tabularx}{\textwidth}{@{}Yrr@{}}
+\toprule
+Metric & Control & Main \\
+\midrule
+Cumulative account net return & $-4.87\%$ & $+0.61\%$ \\
+Number of trades & 20 & 5 \\
+Mean maximum adverse excursion, paired events & 1.35\% & 2.07\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The main strategy avoids 11 losing trades but misses 4 winners. Its account return remains higher, but its mean MAE is larger among the 5 paired trades. Again, waiting seems to act more as a filter for trading opportunities than as a guarantee of smaller losses after entry.
+
+\section{Limitations, Improvements, and Reflection}
+
+The clearest limitation is sample size. SPY has only 14 eligible events and 8 paired trades, while IWM has even fewer paired trades. A small number of events can change the conclusion considerably, so the current results are not enough to establish a stable advantage.
+
+Second, SPY and IWM represent different company sizes but both belong to the US equity market. IWM provides additional evidence, not proof that the strategy applies to all stocks or ETFs.
+
+Third, the findings depend on parameters and capital allocation. The project retains a 30-day SMA, a five-session holding limit, and a 25\% position size, without systematically testing every reasonable alternative. Different settings were also discussed during the research process. The reported test is therefore best treated as historical backtest evidence, with further validation on new data still needed.
+
+Fourth, daily data simplify actual trading. Stop losses are triggered at the close and executed at the next open, so an overnight gap can produce a loss greater than 3\%. A fixed fee also does not fully capture slippage or bid--ask spreads.
+
+A useful next step would be to extend the history and include more assets, then examine whether nearby moving-average lengths and holding limits give similar findings. Parameter selection should take place in the development period as far as possible, with new data reserved for validation, rather than repeatedly changing the rules in response to results.
+
+One lesson I took from this project is that a higher account return does not necessarily mean better entries. Here, the main strategy improves results largely by skipping some losing opportunities, while also missing gains and participating less in the market. Evaluating the strategy therefore requires looking at trade selection, post-entry risk, and capital use together.
+
+\section{Individual Contribution}
+
+I carried out this project individually. I was responsible for defining the research question and the comparison between the two strategies, specifying entry, sizing, exit, and cost rules, and completing data preparation, backtest checks, presentation, and analysis.
+
+My work included checking the SPY and IWM data, verifying trading dates and price adjustments, reviewing trade logs and cash records, and comparing event and account performance. I also examined the stability and limitations of the results through cost, market-environment, and influential-event checks.
+
+Throughout the project, I focused on whether the code matched the stated rules and whether the results actually supported the original idea. The final report includes both the stronger results for the waiting strategy and the weaker evidence, including limited improvement in paired entries and dependence on a few events.
+
+\end{document}
